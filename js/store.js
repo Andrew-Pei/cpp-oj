@@ -31,7 +31,8 @@
       machineId: uid().slice(1, 6),
       pending: [],
       settings: {
-        teacherPassword: meta.teacherPassword || 'c0f2e71f',
+        // 不在发布文件里预置教师密码：本机首次进入教师端时由使用者设置
+        teacherPassword: '',
         siteTitle: meta.title,
         school: meta.school,
         showAnalysis: true,

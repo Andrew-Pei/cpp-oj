@@ -25,11 +25,12 @@ win.atob = s => Buffer.from(s, 'base64').toString('binary');
 win.scrollTo = () => {};
 win.confirm = () => true;
 delete win.Worker;   // 走判题降级路径
-['vendor/jscpp.js', 'js/data.js', 'js/roster.js', 'js/answers.js', 'js/secure.js', 'js/judge.js',
+win.fetch = function () { return Promise.reject(new Error('offline-test')); };  // jsdom 无 fetch，云同步走离线分支
+['vendor/jscpp.js', 'js/data.js', 'js/hash.js', 'js/roster.js', 'js/answers.js', 'js/secure.js', 'js/judge.js',
   'js/store.js', 'js/cloud-config.js', 'js/cloud.js']
   .forEach(f => win.eval(fs.readFileSync(path.join(ROOT, f), 'utf8')));
 // 注入测试用名单（覆盖真实名单：真实学生不应出现在测试数据里）
-win.eval('window.OJ_ROSTER = [{n:"测试同学",c:1,k:12},{n:"机房同学",c:2,k:5},{n:"名单外",c:1,k:99}];');
+win.eval('window.OJ_ROSTER = {v:3, h:[window.OJHash.of("测试同学",1,12), window.OJHash.of("机房同学",2,5)]};');
 win.eval(fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8'));
 
 let pass = 0, fail = 0;
@@ -49,6 +50,7 @@ async function hash(h) {
 (async function () {
   console.log('\n[1] 首次进入：身份登记');
   assert('弹出身份登记', doc.querySelector('#modal').classList.contains('show'));
+  assert('名单不含明文姓名', !JSON.stringify(win.OJ_ROSTER).includes('测试同学'));
   assert('显示站点标题', doc.body.textContent.includes('信息科技 OJ'));
   assert('登录框为姓名/班级/学号三栏', !!doc.querySelector('#identity-form [name=klassNo]') && !!doc.querySelector('#identity-form [name=no]') && !doc.querySelector('#identity-form [name=klass]'));
   assert('班级是数字输入框', doc.querySelector('#identity-form [name=klassNo]').type === 'number');
@@ -58,16 +60,23 @@ async function hash(h) {
   assert('年级选项齐全', gs && ['初2029级', '初2028级', '初2027级', '高2029级', '高2028级', '高2027级'].every(function (g) { return Array.from(gs.options).some(function (o) { return o.value === g; }); }));
   assert('年级默认初2029级', gs && gs.value === '初2029级', gs && gs.value);
   const form = doc.querySelector('#identity-form');
-  // 名单校验：错误学号应被拒绝
-  form.querySelector('[name=name]').value = '测试同学';
+  // 名单校验：姓名 + 班号 + 学号 三者命中同一摘要才放行
+  form.querySelector('[name=name]').value = '路人甲';
   form.querySelector('[name=klassNo]').value = '1';
-  form.querySelector('[name=no]').value = '99';
-  form.dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
-  assert('名单外学号被拒绝', doc.querySelector('#modal').classList.contains('show') && !win.OJStore.current());
-  // 正确三元组
   form.querySelector('[name=no]').value = '12';
   form.dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
-  assert('名单内三元组登录成功', win.OJStore.current() && win.OJStore.current().name === '测试同学');
+  assert('名单外姓名被拒绝', doc.querySelector('#modal').classList.contains('show') && !win.OJStore.current());
+  form.querySelector('[name=name]').value = '测试同学';
+  form.querySelector('[name=no]').value = '99';
+  form.dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+  assert('学号填错被拒绝', doc.querySelector('#modal').classList.contains('show') && !win.OJStore.current());
+  form.querySelector('[name=klassNo]').value = '2';
+  form.querySelector('[name=no]').value = '12';
+  form.dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+  assert('班级填错被拒绝', doc.querySelector('#modal').classList.contains('show') && !win.OJStore.current());
+  form.querySelector('[name=klassNo]').value = '1';
+  form.dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+  assert('名单内三项一致登录成功', win.OJStore.current() && win.OJStore.current().name === '测试同学');
   assert('登录后身份弹窗关闭', !doc.querySelector('#modal').classList.contains('show'));
   assert('顶栏显示姓名', doc.querySelector('.user-btn').textContent.includes('测试同学'));
   assert('学生端顶栏不可切换身份', !doc.querySelector('[data-act=identity]'));
@@ -262,17 +271,22 @@ async function hash(h) {
   teacherEntry.querySelector('[name=no]').value = '0';
   teacherEntry.dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
   await sleep(20);
-  assert('学生直连 #/teacher 不显示密码登录', !!(await hash('#/teacher'), doc.querySelector('#teacher-login')));
-  assert('admin/0/0 进入教师密码页', !!doc.querySelector('#teacher-login'));
-  assert('登录框不含明文密码', !doc.body.textContent.includes('cqbz2026'));
-  doc.querySelector('#teacher-login [name=pwd]').value = 'cqbz2026';
-  doc.querySelector('#teacher-login').dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+  assert('学生直连 #/teacher 不显示教师登录', !!(await hash('#/teacher'), doc.querySelector('#teacher-login, #teacher-setup')));
+  assert('admin/0/0 进入教师端', !!doc.querySelector('#teacher-setup'));
+  assert('发布数据不含教师密码', !('teacherPassword' in win.OJ_DATA.meta));
+  assert('首次进入要求设置本机密码', !!doc.querySelector('#teacher-setup [name=pwd2]'));
+  const setup = doc.querySelector('#teacher-setup');
+  setup.querySelector('[name=pwd]').value = 'cqbz2026';
+  setup.querySelector('[name=pwd2]').value = 'cqbz2026';
+  setup.dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(20);
   assert('进入教师端设置页', doc.body.textContent.includes('课程设置'));
   const pwdField = doc.querySelector('#settings-form [name=teacherPassword]');
   assert('设置页密码框为password类型', pwdField && pwdField.type === 'password');
   assert('设置页不回显当前密码', pwdField && pwdField.value === '' && pwdField.placeholder.includes('留空'));
   assert('成绩表含导入导出按钮', !!doc.querySelector('[data-act=export-detail]'));
-  assert('教师端标注本机数据', doc.querySelector('.page-title').textContent.includes('本机'));
+  // jsdom 里 fetch 被替换成恒失败，云状态可能是「本机」或「同步失败」，两者都表示没拉到云端全班数据
+  assert('教师端标注非云端数据', /本机|同步失败/.test(doc.querySelector('.page-title').textContent), doc.querySelector('.page-title').textContent);
   assert('教师端顶栏可切换身份', !!doc.querySelector('[data-act=identity]'));
   doc.querySelector('[data-act=identity]').click();
   assert('教师端身份弹窗列出可切换身份', doc.querySelectorAll('.identity-existing .chip').length >= 1);

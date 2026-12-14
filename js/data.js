@@ -3,7 +3,6 @@ window.OJ_DATA = {
   "meta": {
     "title": "信息科技 OJ",
     "school": "重庆八中",
-    "teacherPassword": "c0f2e71f",
     "version": 1,
     "totalProblems": 118,
     "totalPoints": 2340

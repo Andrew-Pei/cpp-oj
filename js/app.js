@@ -120,11 +120,21 @@
   function go(path) { location.hash = '#/' + path; }
 
   /* ---------- 身份 ---------- */
-  var ROSTER = window.OJ_ROSTER || [];
-  function rosterFind(name, grade, cNo, kNo) {
-    return ROSTER.find(function (r) {
-      return r.n === name && (r.g || Store.defaultGrade) === grade && r.c === cNo && r.k === kNo;
-    }) || null;
+  // 名单只存「姓名 + 班号 + 学号」的摘要（见 js/roster.js、js/hash.js），登录时现场算摘要比对。
+  var ROSTER = window.OJ_ROSTER || null;
+  var ROSTER_LEGACY = Array.isArray(ROSTER) ? ROSTER : null;   // 兼容旧版明文名单
+  var ROSTER_SET = null;
+  if (ROSTER && !ROSTER_LEGACY && Array.isArray(ROSTER.h)) {
+    ROSTER_SET = Object.create(null);
+    ROSTER.h.forEach(function (h) { ROSTER_SET[h] = 1; });
+  }
+  function rosterHas(name, cNo, kNo) {
+    if (ROSTER_LEGACY) {
+      return ROSTER_LEGACY.some(function (r) { return r.n === name && r.c === cNo && r.k === kNo; });
+    }
+    if (!ROSTER_SET) return true;            // 没有名单文件时放行，避免整站锁死
+    if (!window.OJHash) { console.error('js/hash.js 未加载，跳过名单校验'); return true; }
+    return !!ROSTER_SET[window.OJHash.of(name, cNo, kNo)];
   }
   // 分组键：年级 + 班号，避免不同年级同班号混在一起
   function classGroupKey(klass) {
@@ -461,10 +471,18 @@
   /* ---------- 教师端 ---------- */
   function renderTeacher() {
     if (!teacherUnlocked) {
+      var needSetup = !Store.settings.teacherPassword;
       return shell('teacher', '<div class="crumb"><a href="#/home">课程</a> / 教师端</div>' +
         '<div class="login-card"><h1>教师端</h1>' +
-        '<form id="teacher-login"><label>密码<input type="password" name="pwd" required autocomplete="off" placeholder="请输入教师密码"></label>' +
-        '<button class="btn primary big" type="submit">进入</button></form></div>');
+        (needSetup
+          ? '<p class="muted small">首次在这台电脑进入，请先设置教师端密码。密码只保存在本机浏览器，换机器需重新设置；忘记时可清除本站浏览器数据后重设。</p>' +
+            '<form id="teacher-setup">' +
+            '<label>设置密码<input type="password" name="pwd" required autocomplete="new-password" placeholder="至少 4 位"></label>' +
+            '<label>再输一次<input type="password" name="pwd2" required autocomplete="new-password" placeholder="再输一次"></label>' +
+            '<button class="btn primary big" type="submit">设置并进入</button></form>'
+          : '<form id="teacher-login"><label>密码<input type="password" name="pwd" required autocomplete="off" placeholder="请输入教师密码"></label>' +
+            '<button class="btn primary big" type="submit">进入</button></form>') +
+        '</div>');
     }
     var rows = Store.leaderboard();
     var allRows = rows;
@@ -859,8 +877,8 @@
         return;
       }
       if (!cNo) return;
-      // 严格白名单：年级 + 姓名 + 班级 + 学号 必须同时命中名单
-      if (!rosterFind(name, grade, cNo, no)) { toast('名单中查无此人，请核对年级、姓名、班级、学号', 'warn'); return; }
+      // 白名单：姓名 + 班级 + 学号必须同时命中名单（名单只存三者摘要）
+      if (!rosterHas(name, cNo, no)) { toast('名单中查无此人，请核对姓名、班级、学号', 'warn'); return; }
       klass = Store.makeKlass(grade, cNo, no);
       teacherMode = false;
       Store.ensureStudent(name, klass, no); render(); toast('欢迎，' + name, 'ok');
@@ -874,6 +892,15 @@
         }
         teacherUnlocked = true; syncClass();
       } else toast('密码不对', 'warn');
+    } else if (f.id === 'teacher-setup') {
+      e.preventDefault();
+      var sd = new FormData(f);
+      var p1 = String(sd.get('pwd') || ''), p2 = String(sd.get('pwd2') || '');
+      if (p1.length < 4) { toast('密码至少 4 位', 'warn'); return; }
+      if (p1 !== p2) { toast('两次输入不一致', 'warn'); return; }
+      Store.settings.teacherPassword = hashPwd(p1); Store.save();
+      toast('教师密码已设置在本机', 'ok');
+      teacherUnlocked = true; syncClass();
     } else if (f.id === 'settings-form') {
       e.preventDefault();
       var d = new FormData(f);
