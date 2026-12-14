@@ -51,3 +51,19 @@ $$;
 
 revoke all on function public.oj_web_submit(text, text, text, int, int, text, int, text, timestamptz) from public;
 grant execute on function public.oj_web_submit(text, text, text, int, int, text, int, text, timestamptz) to anon, authenticated;
+
+-- 4. 清理历史测试残留数据（可重复执行）。
+--    网页端已内置隐藏名单，教师端不会显示这些账号；这里从库里彻底删除其流水。
+create or replace function public.oj_web_cleanup() returns int
+language plpgsql security definer set search_path = public
+as $$
+declare n int;
+begin
+  delete from public.oj_submissions
+   where name in ('测试','小明','测试生','云测','云测2','__probe__');
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+revoke all on function public.oj_web_cleanup() from public;
+grant execute on function public.oj_web_cleanup() to anon, authenticated;

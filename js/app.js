@@ -137,13 +137,30 @@
     var c = Store.classNo(klass);
     return g + (c === null ? '' : '(' + c + ')班');
   }
+  // 班级下拉排序：年级按预设顺序，班号按数字升序，其他年级/未知班号排最后
+  function groupKeyCompare(a, b) {
+    function parts(k) {
+      var p = String(k).split('|');
+      return { g: p[0] || '', c: p[1] || '' };
+    }
+    var pa = parts(a), pb = parts(b);
+    var ga = Store.grades.indexOf(pa.g), gb = Store.grades.indexOf(pb.g);
+    if (ga < 0) ga = Store.grades.length;
+    if (gb < 0) gb = Store.grades.length;
+    if (ga !== gb) return ga - gb;
+    var ca = parseInt(pa.c, 10), cb = parseInt(pb.c, 10);
+    if (isNaN(ca)) ca = 9999;
+    if (isNaN(cb)) cb = 9999;
+    if (ca !== cb) return ca - cb;
+    return String(a).localeCompare(String(b), 'zh');
+  }
   function switchChips(existing) {
     var groups = {};
     existing.forEach(function (s) {
       var k = classGroupKey(s.klass);
       (groups[k] = groups[k] || []).push(s);
     });
-    var keys = Object.keys(groups).sort(function (a, b) { return a.localeCompare(b, 'zh'); });
+    var keys = Object.keys(groups).sort(groupKeyCompare);
     if (switchClassFilter !== '' && !groups[switchClassFilter]) switchClassFilter = '';
     var list = switchClassFilter !== '' ? groups[switchClassFilter] : existing;
     return '<div class="identity-existing">' +
@@ -158,7 +175,7 @@
       }).join('') + '</div></div>';
   }
   function renderIdentity() {
-    var existing = Store.data.students;
+    var existing = Store.visibleStudents();
     modal.innerHTML = '<div class="modal-card identity-card">' +
       '<div class="identity-head"><div class="logo-mark">OJ</div><h1>' + esc(Store.settings.siteTitle) + '</h1></div>' +
       '<div class="identity-body">' +
@@ -474,7 +491,7 @@
     });
     // 为每个学生附加逐周完成情况（W01–W16）
     var stuById = {};
-    Store.data.students.forEach(function (s) { stuById[s.id] = s; });
+    Store.visibleStudents().forEach(function (s) { stuById[s.id] = s; });
     rows.forEach(function (r) {
       var s = stuById[r.id];
       r.byWeek = s ? Store.progress(s).byWeek : [];
@@ -491,7 +508,7 @@
     rows.forEach(function (r) { statIds[r.id] = true; });
     var weekStat = allWeeks.map(function (w) {
       var done = 0, full = 0;
-      Store.data.students.forEach(function (s) {
+      Store.visibleStudents().forEach(function (s) {
         if (!statIds[s.id]) return;
         var sc = w.problems.reduce(function (a, p) { var r = s.submissions[p.id]; return a + (r ? (r.bestScore || r.score) : 0); }, 0);
         var mx = w.problems.reduce(function (a, p) { return a + p.points; }, 0);
@@ -510,7 +527,7 @@
       '<section class="section"><div class="section-head"><h2>成绩报表</h2><div class="btn-row">' +
       '<select id="teacher-class" class="switch-select" title="按班级筛选">' +
       '<option value="">全部班级 · ' + allTotal + ' 人</option>' +
-      Object.keys(classGroups).sort(function (a, b) { return a.localeCompare(b, 'zh'); }).map(function (k) {
+      Object.keys(classGroups).sort(groupKeyCompare).map(function (k) {
         return '<option value="' + esc(k) + '"' + (teacherClassFilter === k ? ' selected' : '') + '>' +
           esc(classGroupLabel(classGroups[k][0].klass)) + ' · ' + classGroups[k].length + ' 人</option>';
       }).join('') + '</select>' +

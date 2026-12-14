@@ -5,6 +5,10 @@
   var meta = window.OJ_DATA.meta;
   var GRADES = ['初2029级', '初2028级', '初2027级', '高2029级', '高2028级', '高2027级'];
   var DEFAULT_GRADE = '初2029级';
+  // 教师端隐藏名单：历史测试残留账号，不进成绩表/切班列表/统计。
+  // 测试登录账号 测试/0/0 本身仍可登录学生视角，但其成绩记录不对外显示。
+  var HIDDEN_NAMES = { '测试': 1, '小明': 1, '测试生': 1, '云测': 1, '云测2': 1 };
+  function isHiddenName(n) { return !!HIDDEN_NAMES[String(n || '').trim()]; }
   // 云端历史数据用「初一(N)班 M号」表示初2029级；键名沿用该格式以兼容 3571 行老成绩
   function normalizeKlass(s) { return String(s || '').replace(/^初一(?=\()/, '初2029级'); }
   function canonKlass(s) { return String(s || '').replace(/^初2029级(?=\()/, '初一'); }
@@ -52,6 +56,8 @@
     if (!data.machineId) { data.machineId = uid().slice(1, 6); }
     // 本地老格式升级为带年级的新文本；云端读取仍走 canonKlass 兼容旧键
     data.students.forEach(function (s) { s.klass = normalizeKlass(s.klass); });
+    // 清除历史测试残留账号及其成绩
+    data.students = data.students.filter(function (s) { return !isHiddenName(s.name); });
     dedupeStudents();
     save();
   } catch (e) { data = defaults(); }
@@ -228,7 +234,7 @@
   }
 
   function leaderboard() {
-    return data.students.map(function (s) {
+    return data.students.filter(function (s) { return !isHiddenName(s.name); }).map(function (s) {
       var p = progress(s);
       return {
         id: s.id, name: s.name, klass: s.klass, no: studentNo(s),
@@ -354,7 +360,7 @@
       var r = best[k], sc = Number(r.score) || 0, mx = Number(r.max_score) || 0;
       var at = Date.parse(r.submitted_at); if (isNaN(at)) at = Date.now();
       var name = String(r.name || '').trim(), klass = String(r.klass || '').trim();
-      if (!name || !r.pid) return;
+      if (!name || !r.pid || isHiddenName(name)) return;
       var s = findStudent(name, klass);
       if (!s) {
         // 宽松匹配：姓名 + 年级 + 班号 + 学号（兼容清洗前自由格式，同时隔离跨年级同名同班）
@@ -396,6 +402,7 @@
     get settings() { return data.settings; },
     get machineId() { return data.machineId; },
     save: save, current: current, ensureStudent: ensureStudent, switchStudent: switchStudent, classNo: classNo, classLabel: classLabel,
+    visibleStudents: function () { return data.students.filter(function (s) { return !isHiddenName(s.name); }); },
     grades: GRADES, defaultGrade: DEFAULT_GRADE, gradeOf: gradeOf, makeKlass: makeKlass, canonKlass: canonKlass,
     submit: submit, progress: progress, leaderboard: leaderboard,
     exportSummaryCSV: exportSummaryCSV, exportDetailCSV: exportDetailCSV,
