@@ -1,7 +1,6 @@
-/* 云服务公共配置：来自 workbuddy_cloud_service 激活时返回的 publicConfig。
-   这些是面向前端的公开值，不含任何长期密钥；重新激活后请同步更新本文件。 */
+/* Supabase 配置：与 Python OJ 共用项目，但用独立表 oj_submissions，互不串成绩。
+ * 这里的 publishable key 仅用于匿名读写，本就可公开在前端；请勿把 secret key 填到这里。 */
 window.OJ_CLOUD_CONFIG = {
-  endpoint: 'https://grade7-oj.app.workbuddy.host',
-  oauthRelayBaseUrl: 'https://www.workbuddy.cn/v2/as/genie-baas/oauth',
-  publishableKey: 'wbpk_2eonOlmish3e3hLAkgIq10_f98hvwGPS0mxlyHJLCsvPFJ2mF3Ypb3R'
+  url: 'https://xpnhjoktlkhonqvxpxmw.supabase.co',
+  anonKey: 'sb_publishable_8-_NHhDmth9KRiB_leRN0Q_MpmvIUB1'
 };

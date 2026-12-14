@@ -1,120 +1,97 @@
-/* 云端成绩同步：只追加提交流水，读回按题目取最高分。
-   SDK 已本地化（vendor/cloud-sdk.js），不依赖外网 CDN；断网或域名不匹配时
-   全部静默降级，本地判题与成绩照常工作。 */
+/* 云端成绩同步：基于 Supabase（PostgREST），与 Python OJ 共用项目但用独立表 oj_submissions。
+ * 未配置 cloud-config.js 时 init() 返回 false，主程序自动退回纯本机模式。
+ * 写入走 RPC 函数 oj_web_submit（追加流水），读取走表查询；失败自动重试。 */
 (function () {
   'use strict';
-  var CFG = window.OJ_CLOUD_CONFIG;
+  var cfg = window.OJ_CLOUD_CONFIG || {};
+  var base = String(cfg.url || '').replace(/\/+$/, '');
+  var key = String(cfg.anonKey || '');
+  var ok = !!(base && key);
+  var listeners = [];
   var TABLE = 'oj_submissions';
-  var COLS = 'student_key,name,klass,pid,status,score,max_score,tries,submitted_at';
-  var SDK_URL = 'vendor/cloud-sdk.js?v=10';
-  var cloud = null, ok = false, listeners = [];
 
-  function fail(reason) { return { ok: false, rows: [], reason: reason }; }
-  function win(rows) { return { ok: true, rows: rows, reason: '' }; }
-  function key(name, klass) { return String(name).trim() + '|' + String(klass).trim(); }
-
-  function emit() { listeners.forEach(function (f) { try { f(ok); } catch (e) {} }); }
-
-  function attach() {
-    if (!window.WorkBuddyCloud || !window.WorkBuddyCloud.createWorkBuddyCloud) return false;
-    try {
-      cloud = window.WorkBuddyCloud.createWorkBuddyCloud({
-        endpoint: CFG.endpoint,
-        oauthRelayBaseUrl: CFG.oauthRelayBaseUrl,
-        publishableKey: CFG.publishableKey
-      });
-      ok = !!(cloud && cloud.database);
-    } catch (e) { ok = false; }
-    return ok;
+  function headers() {
+    var h = { 'apikey': key, 'Content-Type': 'application/json', 'Prefer': 'return=minimal' };
+    // 旧版 anon key 是 JWT，可同时放进 Authorization；新版 sb_publishable_ 只需 apikey
+    if (/^eyJ/.test(key)) h['Authorization'] = 'Bearer ' + key;
+    return h;
   }
 
-  function init() {
-    if (!CFG) return false;
-    if (window.WorkBuddyCloud) return attach();
-    var s = document.createElement('script');
-    s.src = SDK_URL;
-    s.async = true;
-    s.onload = function () { attach(); emit(); };
-    s.onerror = function () { emit(); };
-    document.head.appendChild(s);
-    return false;
+  // 统一到历史键格式：老数据用「初一(N)班 M号」，新登录生成「初2029级(N)班 M号」，
+  // 这里把新格式折算回老格式，保证 pullMine / push 与历史成绩 key 一致（与 store.js canonKlass 对齐）。
+  function canonKlass(s) { return String(s || '').trim().replace(/^初2029级(?=\()/, '初一'); }
+  function studentKey(name, klass) {
+    return String(name || '').trim() + '|' + canonKlass(klass);
   }
 
+  function emit(v) { listeners.forEach(function (f) { try { f(v); } catch (e) {} }); }
+  function init() { return ok; }
   function onChange(fn) { if (fn) listeners.push(fn); }
 
-  function mapRows(rows) {
-    return (rows || []).map(function (r) {
-      return {
-        student_key: r.student_key, name: r.name, klass: r.klass, pid: r.pid,
-        status: r.status, score: Number(r.score) || 0,
-        max_score: Number(r.max_score) || 0, tries: Number(r.tries) || 1,
-        submitted_at: r.submitted_at
-      };
+  function request(path, opts) {
+    return fetch(base + path, opts).then(function (r) {
+      if (!r.ok) return { ok: false, rows: [], error: 'HTTP ' + r.status };
+      return r.text().then(function (t) {
+        var rows = [];
+        try { rows = t ? JSON.parse(t) : []; } catch (e) { rows = []; }
+        return { ok: true, rows: rows };
+      });
+    }).catch(function (e) {
+      return { ok: false, rows: [], error: String(e && e.message || e) };
     });
   }
 
-  async function push(rec) {
-    if (!ok) return fail('offline');
-    try {
-      var r = await cloud.database.from(TABLE).insert({
-        student_key: key(rec.name, rec.klass),
-        name: String(rec.name).trim(),
-        klass: String(rec.klass).trim(),
-        pid: String(rec.pid),
-        status: String(rec.status || ''),
-        score: Number(rec.score) || 0,
-        max_score: Number(rec.maxScore) || 0,
-        tries: Number(rec.tries) || 1,
-        machine_id: String(rec.machineId || ''),
-        submitted_at: new Date(rec.at || Date.now()).toISOString()
-      });
-      return r && r.error ? fail(String(r.error.message || 'write failed')) : win([]);
-    } catch (e) { return fail(String(e && e.message || e)); }
+  /* 上报一次提交：追加一条流水；最高分由前端 mergeCloudRows 聚合 */
+  function push(rec) {
+    if (!ok) return Promise.resolve({ ok: false, reason: 'offline' });
+    var body = {
+      p_name: String(rec.name || ''),
+      p_klass: canonKlass(rec.klass),
+      p_pid: String(rec.pid || ''),
+      p_score: Number(rec.score) || 0,
+      p_max: Number(rec.maxScore) || 0,
+      p_status: String(rec.status || ''),
+      p_tries: Number(rec.tries) || 1,
+      p_machine: String(rec.machineId || ''),
+      p_at: new Date(rec.at || Date.now()).toISOString()
+    };
+    return request('/rest/v1/rpc/oj_web_submit', {
+      method: 'POST', headers: headers(), body: JSON.stringify(body)
+    }).then(function (r) { return { ok: r.ok, reason: r.error || '' }; });
   }
 
-  async function pullMine(name, klass) {
-    if (!ok) return fail('offline');
-    try {
-      var r = await cloud.database.from(TABLE).select(COLS)
-        .eq('student_key', key(name, klass)).limit(5000);
-      return r && r.error ? fail(String(r.error.message || 'read failed')) : win(mapRows(r && r.data));
-    } catch (e) { return fail(String(e && e.message || e)); }
+  function pullMine(name, klass) {
+    if (!ok) return Promise.resolve({ ok: false, rows: [], reason: 'offline' });
+    var q = '/rest/v1/' + TABLE + '?select=student_key,name,klass,pid,status,score,max_score,tries,submitted_at' +
+      '&student_key=eq.' + encodeURIComponent(studentKey(name, klass)) + '&order=submitted_at.asc';
+    return request(q, { headers: headers() }).then(function (r) {
+      return { ok: r.ok, rows: r.rows, reason: r.error || '' };
+    });
   }
 
-  /* 教师端全量拉取：服务端单次查询上限 1000 行（Content-Range 0-999），
-     必须按 id 游标分页循环，否则最新提交会被截掉 */
-  var PAGE = 1000;
-  async function pullAll() {
-    if (!ok) return fail('offline');
-    var lastErr = null;
-    /* 网络抖动/服务端限流时重试：单次失败就回退"本机"会让教师端看不到云端成绩 */
-    for (var attempt = 0; attempt < 3; attempt++) {
-      try {
-        var all = [], lastId = 0, guard = 0;
-        while (guard++ < 500) {
-          var q = cloud.database.from(TABLE).select('id,' + COLS)
-            .order('id', { ascending: true }).limit(PAGE);
-          if (lastId) q = q.gt('id', lastId);
-          var r = await q;
-          if (r && r.error) throw new Error(String(r.error.message || 'read failed'));
-          var batch = (r && r.data) || [];
-          all = all.concat(batch);
-          /* 游标拿空才停：服务端单次上限可能小于请求量，不能用 batch.length<PAGE 判断结束 */
-          if (!batch.length) break;
-          lastId = Number(batch[batch.length - 1].id) || lastId;
-          if (!lastId) break;
+  /* 教师端全量拉取：Supabase 单次最多 1000 行，用 offset 分页取完 */
+  function pullAll() {
+    if (!ok) return Promise.resolve({ ok: false, rows: [], reason: 'offline' });
+    var PAGE = 1000;
+    function fetchPage(offset, all, attempt) {
+      var q = '/rest/v1/' + TABLE + '?select=student_key,name,klass,pid,status,score,max_score,tries,submitted_at' +
+        '&order=submitted_at.asc,id.asc&limit=' + PAGE + '&offset=' + offset;
+      return request(q, { headers: headers() }).then(function (r) {
+        if (!r.ok) {
+          /* 网络抖动/限流时重试 3 次 */
+          if (attempt < 3) return fetchPage(offset, all, attempt + 1);
+          return { ok: false, rows: [], reason: r.error || 'read failed' };
         }
-        return win(mapRows(all));
-      } catch (e) {
-        lastErr = e;
-        if (attempt < 2) await new Promise(function (res) { setTimeout(res, 600 * (attempt + 1)); });
-      }
+        var next = all.concat(r.rows);
+        if (r.rows.length < PAGE || next.length >= 200000) return { ok: true, rows: next, reason: '' };
+        return fetchPage(offset + PAGE, next, 0);
+      });
     }
-    return fail(String(lastErr && lastErr.message || lastErr || 'read failed'));
+    return fetchPage(0, [], 0);
   }
 
   window.OJCloud = {
-    init: init, onChange: onChange, push: push, pullMine: pullMine, pullAll: pullAll,
+    init: init, onChange: onChange, emit: emit, push: push, pullMine: pullMine, pullAll: pullAll,
     get available() { return ok; }
   };
 })();

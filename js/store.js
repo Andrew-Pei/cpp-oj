@@ -339,7 +339,13 @@
   /* 把云端流水合并进本机：同一学生同一题只保留最高分 */
   function mergeCloudRows(rows) {
     var best = {}, added = 0, updated = 0;
+    // 只接纳题库内 pid，忽略探针/脏数据（如误写入的 __probe__ 记录），避免生成幽灵学生
+    var validPid = {};
+    (window.OJ_DATA.weeks || []).forEach(function (w) {
+      (w.problems || []).forEach(function (p) { validPid[p.id] = 1; });
+    });
     (rows || []).forEach(function (r) {
+      if (!validPid[String(r.pid)]) return;
       var k = String(r.student_key) + '||' + String(r.pid);
       var sc = Number(r.score) || 0;
       if (!best[k] || sc > Number(best[k].score || 0)) best[k] = r;
