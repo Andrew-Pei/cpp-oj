@@ -2,7 +2,7 @@
  * 1. 用部署时同一份 vendor/jscpp.js 实跑每道编程题的标准答案，生成测试点期望输出
  * 2. 校验每道「读程序写结果」题的答案与真实运行输出一致
  * 3. 生成 js/data.js（部署用，已剥离标准答案代码）
- * 4. 生成 tools/answer-key.md（教师参考答案，不上传）
+ * 4. 生成 tools/answer-key.md（教师参考答案）
  */
 const fs = require('fs');
 const path = require('path');
@@ -116,8 +116,8 @@ fs.writeFileSync(
   'utf8'
 );
 
-// 教师参考答案（本地文件，.gitignore 排除，不上传）
-let md = `# 教师参考答案（本地保管，请勿上传到网站）\n\n`;
+// 教师参考答案
+let md = `# 教师参考答案\n\n`;
 md += `共 ${bank.weeks.length} 周 / ${problems.length} 题 / ${totalPoints} 分。\n\n`;
 for (const w of bank.weeks) {
   md += `## 第 ${w.id} 周 ${w.title}${w.exam ? '（测评）' : ''}\n\n`;

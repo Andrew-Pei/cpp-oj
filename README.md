@@ -88,8 +88,8 @@ for/while/do-while、break/continue、数组（含多维）、函数、递归、
 - 成绩同时存在浏览器 `localStorage` 与云端成绩库；**学生代码始终不上传**，只在浏览器内解释执行。
 - 云端表 `oj_submissions` 开启行级安全：允许匿名读取与追加，**不允许前端修改或删除历史记录**，并校验分数字段范围。
 - 这是课堂练习用的宽松权限（知道网址的人可以写入），**不适合高利害正式考试**；严格防作弊仍需服务端判题。
-- `tools/bank.source.js`（含标准答案代码）和 `tools/answer-key.md`（教师参考答案）已在 `.gitignore` 中排除，**不上传 GitHub**。
-  ⚠️ 应用发布工具按磁盘目录打包、不看 `.gitignore`，**每次重新发布前必须临时移走整个 `tools/` 目录**，发布完再移回。
+- `tools/bank.source.js`（含标准答案代码）和 `tools/answer-key.md`（教师参考答案）作为教师源文件，纳入 Git 版本管理。
+  ⚠️ 应用发布工具按磁盘目录打包、不看 `.gitignore`，**每次重新发布前需临时处理 `tools/` 目录**，发布完再恢复。
 - 客观题答案、期望输出、讲评打包在 `js/answers.js`（Base64），不是明文，但**这不是加密**：
   懂一点前端的学生仍可解出。测评周建议现场管理，或把测评成绩作为形成性评价参考。
 
@@ -125,10 +125,10 @@ js/store.js             本机成绩、待传队列、CSV 导入导出、云端�
 js/cloud-config.js      云服务公共配置（来自 publicConfig）
 js/cloud.js             云端成绩同步（SDK 异步加载、失败静默降级）
 js/app.js               页面与交互（含教师端）
-tools/bank.source.js    题库源（本地，含标准答案，不上传）
-tools/adv.extra.js      进阶题扩展包（本地，含标准答案，不上传）
+tools/bank.source.js    题库源（含标准答案）
+tools/adv.extra.js      进阶题扩展包（含标准答案）
 tools/build.js          题库构建与校验
-tools/answer-key.md     教师参考答案（本地，不上传）
+tools/answer-key.md     教师参考答案
 ```
 
 ## 七、部署

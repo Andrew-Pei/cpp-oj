@@ -1,8 +1,4 @@
-# 教师本地源文件：含标准答案，绝不上传到公开网站
-tools/bank.source.js
-tools/answer-key.md
-tools/probe-jscpp.js
-tools/stream-shim.js
+# 教师登录密码文件，仅本地保存
 tools/TEACHER-PASSWORD.txt
 
 # 其他
@@ -10,8 +6,3 @@ node_modules/
 .DS_Store
 Thumbs.db
 *.log
-
-# 本地测试与截图（不上传）
-tools/test-*.js
-tools/_*.html
-tools/shot-*.png
