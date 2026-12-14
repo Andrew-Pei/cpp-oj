@@ -86,23 +86,31 @@
   var PAGE = 1000;
   async function pullAll() {
     if (!ok) return fail('offline');
-    try {
-      var all = [], lastId = 0, guard = 0;
-      while (guard++ < 500) {
-        var q = cloud.database.from(TABLE).select('id,' + COLS)
-          .order('id', { ascending: true }).limit(PAGE);
-        if (lastId) q = q.gt('id', lastId);
-        var r = await q;
-        if (r && r.error) return fail(String(r.error.message || 'read failed'));
-        var batch = (r && r.data) || [];
-        all = all.concat(batch);
-        /* 游标拿空才停：服务端单次上限可能小于请求量，不能用 batch.length<PAGE 判断结束 */
-        if (!batch.length) break;
-        lastId = Number(batch[batch.length - 1].id) || lastId;
-        if (!lastId) break;
+    var lastErr = null;
+    /* 网络抖动/服务端限流时重试：单次失败就回退"本机"会让教师端看不到云端成绩 */
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        var all = [], lastId = 0, guard = 0;
+        while (guard++ < 500) {
+          var q = cloud.database.from(TABLE).select('id,' + COLS)
+            .order('id', { ascending: true }).limit(PAGE);
+          if (lastId) q = q.gt('id', lastId);
+          var r = await q;
+          if (r && r.error) throw new Error(String(r.error.message || 'read failed'));
+          var batch = (r && r.data) || [];
+          all = all.concat(batch);
+          /* 游标拿空才停：服务端单次上限可能小于请求量，不能用 batch.length<PAGE 判断结束 */
+          if (!batch.length) break;
+          lastId = Number(batch[batch.length - 1].id) || lastId;
+          if (!lastId) break;
+        }
+        return win(mapRows(all));
+      } catch (e) {
+        lastErr = e;
+        if (attempt < 2) await new Promise(function (res) { setTimeout(res, 600 * (attempt + 1)); });
       }
-      return win(mapRows(all));
-    } catch (e) { return fail(String(e && e.message || e)); }
+    }
+    return fail(String(lastErr && lastErr.message || lastErr || 'read failed'));
   }
 
   window.OJCloud = {
