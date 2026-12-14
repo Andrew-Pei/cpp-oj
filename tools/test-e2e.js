@@ -51,7 +51,7 @@ async function hash(h) {
   console.log('\n[1] 首次进入：身份登记');
   assert('弹出身份登记', doc.querySelector('#modal').classList.contains('show'));
   assert('名单不含明文姓名', !JSON.stringify(win.OJ_ROSTER).includes('测试同学'));
-  assert('显示站点标题', doc.body.textContent.includes('信息科技 OJ'));
+  assert('显示站点标题', doc.body.textContent.includes('信息科技C++ OJ'));
   assert('登录框为姓名/班级/学号三栏', !!doc.querySelector('#identity-form [name=klassNo]') && !!doc.querySelector('#identity-form [name=no]') && !doc.querySelector('#identity-form [name=klass]'));
   assert('班级是数字输入框', doc.querySelector('#identity-form [name=klassNo]').type === 'number');
   const gs = doc.querySelector('#identity-form [name=grade]');

@@ -13,7 +13,7 @@
  */
 module.exports = {
   meta: {
-    title: '信息科技 OJ',
+    title: '信息科技C++ OJ',
     school: '重庆八中',
     teacherPassword: 'cqbz2026',
     version: 1
