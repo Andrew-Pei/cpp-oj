@@ -15,7 +15,7 @@ bank.weeks.forEach(w => w.problems.forEach(p => { if (p.solution) solutions[p.id
 Object.keys(advExtra).forEach(w => advExtra[w].forEach(p => { if (p.solution) solutions[p.id] = p.solution; }));
 
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'http://localhost/grade7-oj/', pretendToBeVisual: true, virtualConsole: vc });
+const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'http://localhost/cpp-oj/', pretendToBeVisual: true, virtualConsole: vc });
 const win = dom.window, doc = win.document;
 win.addEventListener('unhandledrejection', e => console.log('!! UNHANDLED REJECTION:', e.reason && (e.reason.stack || e.reason.message)));
 

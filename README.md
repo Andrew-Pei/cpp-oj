@@ -3,10 +3,10 @@
 面向初一信息科技课（每周一节、共 16 周）的课堂练习与学习成果评测网站。
 **C++ 代码直接在浏览器里解释运行**，不需要编译器、不上传学生代码；成绩自动同步到云端，教室端可看全班。
 
-在线地址：https://grade7-oj.app.workbuddy.host/?sharecode=OM7IAVPRVI
+在线地址：https://andrew-pei.github.io/cpp-oj/
 
-旧地址 https://andrew-pei.github.io/grade7-oj/ 会自动跳转到上面这个地址，请收藏新地址。
-**访问必须带 `?sharecode=...`**，直接打开域名根路径会提示「链接不完整」。
+直接打开即可，无需任何参数。改代码后 `git push origin main`，GitHub Pages 自动更新。
+成绩云端同步走 Supabase（不绑定域名），改名后数据不受影响。
 
 ## 一、这个网站能做什么
 
@@ -133,9 +133,9 @@ tools/answer-key.md     教师参考答案
 
 ## 七、部署
 
-- **正式站点**：WorkBuddy 应用发布（静态托管），域名 `grade7-oj.app.workbuddy.host`，与云服务 Origin 绑定。
-  重新发布必须复用同一个 `applicationId`（`wbapp_2eonOlmish3e3hLAkgIq10`），换域名会导致云服务拒绝请求。
-- **旧入口**：GitHub Pages，`main` 分支根目录，只负责把旧链接跳转到带访问码的新地址。
-- **云服务**：一个应用一个环境，提供 PostgreSQL 成绩库；当前状态 `billingStatus: normal / provisionStatus: assigned`。
-  资源占用与配额可在 WorkBuddy 的应用管理里查看。
-- 判题仍全在浏览器完成，云服务只用于成绩同步，**断网不影响做题**；没有云函数运行费用。
+- **正式站点**：GitHub Pages，`main` 分支根目录，域名 `https://andrew-pei.github.io/cpp-oj/`。
+  改代码后 `git push origin main` 即自动发布，无需其他操作。
+- **云端成绩**：Supabase（`js/cloud-config.js` 里的 url + anon key），表 `oj_submissions`，与 Python OJ 共用项目但独立表。
+  Supabase 不绑定域名，仓库改名 / 换域名都不影响成绩同步。
+  建表与清理函数见 `tools/supabase-web.sql`，历史数据导入脚本见 `tools/import-to-supabase.cjs`。
+- 判题全在浏览器完成，云服务只用于成绩同步，**断网不影响做题**；无云函数运行费用。
