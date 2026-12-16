@@ -1,3 +1,5 @@
+> 📦 本仓库已统一收纳至总仓 [info-courseware](https://github.com/Andrew-Pei/info-courseware)，新地址：<https://andrew-pei.github.io/info-courseware/cpp-oj/>。此仓库仅作历史存档，后续更新请到总仓的 `cpp-oj/` 目录。
+
 # 信息科技C++ OJ
 
 面向初一信息科技课（每周一节、共 16 周）的课堂练习与学习成果评测网站。
